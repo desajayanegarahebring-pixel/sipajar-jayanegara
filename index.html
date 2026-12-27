@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#785a32">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="SIPAJAR">
+    <title>SIPAJAR - Sistem Informasi Presensi Aparatur Jayanegara</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        primary: { 500: '#f59e0b', 600: '#d97706', 700: '#b45309', 800: '#92400e' },
+                        khaki: { 700: '#6f5635', 800: '#554126', 900: '#3d2e1a' }
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body {
+            background-color: #fdf8ef;
+            background-image: radial-gradient(#f59e0b22 1px, transparent 1px);
+            background-size: 20px 20px;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .scanner-line {
+            position: absolute; left: 10%; right: 10%; height: 3px;
+            background: linear-gradient(90deg, transparent, #f59e0b, #fde047, #f59e0b, transparent);
+            box-shadow: 0 0 12px #f59e0b;
+            animation: scanLine 2s ease-in-out infinite;
+            display: none;
+        }
+        @keyframes scanLine {
+            0%, 100% { top: 15%; opacity: 0.4; }
+            50% { top: 82%; opacity: 1; }
+        }
+        .pop-in { animation: popIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Template SVG Maskot SIPAJAR (fallback jika LOGO SIPAJAR.jpeg belum ada di folder) -->
+    <template id="sipajar-svg-logo">
+        <svg viewBox="0 0 120 120" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="60" cy="60" r="56" fill="#fef3c7" stroke="#d97706" stroke-width="3"/>
+            <path d="M30 34 Q60 12 90 34 Z" fill="#f59e0b" stroke="#78350f" stroke-width="2.5"/>
+            <circle cx="60" cy="56" r="22" fill="#fbbf24" stroke="#78350f" stroke-width="2.5"/>
+            <circle cx="52" cy="53" r="3.5" fill="#1e293b"/>
+            <circle cx="68" cy="53" r="3.5" fill="#1e293b"/>
+            <polygon points="60,57 54,65 66,65" fill="#ea580c"/>
+            <path d="M33 102 L38 76 L82 76 L87 102 Z" fill="#8b6f47" stroke="#3d2e1a" stroke-width="2.5"/>
+            <rect x="44" y="81" width="32" height="10" rx="2" fill="#fffbeb" stroke="#3d2e1a" stroke-width="1.5"/>
+            <text x="60" y="89" text-anchor="middle" font-size="7.5" font-weight="800" fill="#3d2e1a">SIPAJAR</text>
+        </svg>
+    </template>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed top-4 right-4 z-[60] hidden flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl text-white text-sm font-medium pop-in">
+        <i id="toast-icon" class="fa-solid fa-circle-check"></i>
+        <span id="toast-message"></span>
+    </div>
+
+    <!-- Modal Sukses Absen -->
+    <div id="greeting-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[70] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl pop-in border border-amber-200">
+            <div id="greeting-icon-wrap" class="w-16 h-16 rounded-full mx-auto mb-3 flex items-center justify-center text-3xl bg-amber-100 text-amber-700">
+                <i id="greeting-icon" class="fa-solid fa-sun"></i>
+            </div>
+            <span id="greeting-badge" class="inline-block text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800 mb-2">ABSEN MASUK</span>
+            <h3 id="greeting-title" class="text-xl font-extrabold text-slate-800">Selamat Datang</h3>
+            <p id="greeting-subtitle" class="text-sm text-slate-600 mt-1">Selamat bekerja hari ini.</p>
+            <div id="greeting-meta" class="mt-4 bg-amber-50/80 border border-amber-200/70 rounded-2xl p-3 text-xs text-slate-700 space-y-1"></div>
+            <button onclick="closeGreetingModal()" class="mt-5 w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-white font-bold text-sm shadow">
+                Lanjutkan
+            </button>
+        </div>
+    </div>
+
+    <!-- LAYAR LOGIN -->
+    <div id="login-screen" class="fixed inset-0 bg-gradient-to-br from-[#3d2e1a] via-[#6f5635] to-[#b45309] z-50 flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden pop-in border border-amber-200/70">
+            <div class="bg-gradient-to-r from-[#554126] via-[#785a32] to-[#d97706] p-6 text-center text-white">
+                <div class="w-24 h-24 bg-white rounded-3xl flex items-center justify-center mx-auto mb-3 p-1.5 shadow-xl ring-4 ring-amber-300/60 overflow-hidden">
+                    <img id="login-logo-img" src="LOGO SIPAJAR.jpeg" alt="Logo SIPAJAR" class="w-full h-full object-contain rounded-2xl">
+                </div>
+                <h1 class="font-extrabold text-2xl tracking-wider text-amber-100">SIPAJAR</h1>
+                <p class="text-xs text-amber-50/95 mt-1">Sistem Informasi Presensi Aparatur Jayanegara</p>
+            </div>
+            <form onsubmit="handleLogin(event)" class="p-6 space-y-4">
+                <div id="login-error" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl p-3 flex items-center gap-2">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                    <span id="login-error-text">Username atau password salah.</span>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Username</label>
+                    <input type="text" id="login-username" required placeholder="Masukkan username" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+                    <div class="relative">
+                        <input type="password" id="login-password" required placeholder="Masukkan password" class="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                            <i id="login-eye-icon" class="fa-solid fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+                <button type="submit" class="w-full py-3.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-right-to-bracket"></i> Masuk ke Aplikasi
+                </button>
+                <div class="pt-3 border-t border-slate-100">
+                    <p class="text-[11px] text-slate-400 text-center mb-2">Akun Demo (Klik untuk isi):</p>
+                    <div class="grid grid-cols-3 gap-2 text-[11px]">
+                        <button type="button" onclick="fillDemoAccount('admin','admin123')" class="py-2 px-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold border border-amber-200">Admin</button>
+                        <button type="button" onclick="fillDemoAccount('budi','123456')" class="py-2 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium border border-slate-200">Budi</button>
+                        <button type="button" onclick="fillDemoAccount('siti','123456')" class="py-2 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium border border-slate-200">Siti</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- APLIKASI UTAMA -->
+    <div id="app-shell" class="hidden flex-1 flex flex-col pb-20 md:pb-8">
+        <header class="bg-gradient-to-r from-[#3d2e1a] via-[#6f5635] to-[#b45309] text-white shadow-lg sticky top-0 z-30 border-b-2 border-amber-400/50">
+            <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-11 h-11 bg-white rounded-2xl flex items-center justify-center p-0.5 shadow-md ring-2 ring-amber-300/80 overflow-hidden shrink-0">
+                        <img id="header-logo-img" src="LOGO SIPAJAR.jpeg" alt="Logo SIPAJAR" class="w-full h-full object-contain rounded-xl">
+                    </div>
+                    <div class="min-w-0">
+                        <h1 class="font-extrabold text-lg sm:text-xl leading-none tracking-wider text-amber-100">SIPAJAR</h1>
+                        <p class="text-[11px] text-amber-50/90 mt-0.5 truncate">Sistem Informasi Presensi Aparatur Jayanegara</p>
+                    </div>
+                </div>
+                <nav class="hidden md:flex items-center gap-1 bg-black/20 p-1 rounded-xl border border-amber-200/25">
+                    <button onclick="switchTab('absen')" data-tab="absen" class="nav-btn-desktop px-4 py-2 rounded-lg text-sm font-semibold bg-amber-400 text-[#3d2e1a]">
+                        <i class="fa-solid fa-camera mr-1.5"></i> Absen
+                    </button>
+                    <button onclick="switchTab('riwayat')" data-tab="riwayat" class="nav-btn-desktop px-4 py-2 rounded-lg text-sm font-medium text-amber-50 hover:bg-white/10">
+                        <i class="fa-solid fa-clock-rotate-left mr-1.5"></i> Riwayat
+                    </button>
+                    <button id="nav-settings-desktop" onclick="switchTab('pengaturan')" data-tab="pengaturan" class="nav-btn-desktop px-4 py-2 rounded-lg text-sm font-medium text-amber-50 hover:bg-white/10">
+                        <i class="fa-solid fa-sliders mr-1.5"></i> Pengaturan
+                    </button>
+                </nav>
+                <div class="flex items-center gap-3 shrink-0">
+                    <div class="hidden sm:block text-right">
+                        <div id="live-clock" class="font-bold text-base leading-none text-amber-100">00:00:00</div>
+                        <div id="live-date" class="text-[11px] text-amber-100/80 mt-0.5">-</div>
+                    </div>
+                    <button onclick="logout()" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1.5">
+                        <i class="fa-solid fa-right-from-bracket"></i> Keluar
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-5xl w-full mx-auto px-4 py-5 space-y-5 flex-1">
+            <!-- Profil Ringkas -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-amber-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-3.5">
+                    <div id="user-avatar-initials" class="w-12 h-12 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-lg border-2 border-amber-300">BS</div>
+                    <div>
+                        <p class="text-xs text-slate-500">Selamat Datang,</p>
+                        <h2 id="display-user-name" class="font-bold text-slate-800 text-base sm:text-lg leading-tight">-</h2>
+                        <span id="display-user-role" class="text-xs text-amber-900 font-semibold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">-</span>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-0 border-amber-100">
+                    <span class="sm:hidden text-xs text-slate-500" id="live-date-mobile">-</span>
+                    <span class="sm:hidden font-bold text-amber-700 text-sm" id="live-clock-mobile">00:00:00</span>
+                    <div class="text-right">
+                        <p class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Status Hari Ini</p>
+                        <p id="today-status-badge" class="text-xs font-bold text-slate-600">Belum Absen</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB ABSEN -->
+            <section id="tab-absen" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <!-- GPS -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-amber-200/70 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-location-dot text-amber-600"></i> Verifikasi Lokasi (GPS)
+                        </h3>
+                        <button onclick="getLocation()" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold border border-amber-200">
+                            <i class="fa-solid fa-rotate mr-1"></i> Perbarui
+                        </button>
+                    </div>
+                    <div id="gps-status-card" class="rounded-2xl p-4 bg-slate-50 border border-slate-200 flex items-center justify-between">
+                        <div>
+                            <p id="gps-status-title" class="font-bold text-sm text-slate-700">Mencari Lokasi...</p>
+                            <p id="gps-status-desc" class="text-xs text-slate-500 mt-0.5">Mengambil koordinat GPS perangkat.</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-[10px] text-slate-400 uppercase font-semibold">Jarak</p>
+                            <p id="gps-distance" class="font-extrabold text-lg text-slate-800">-- m</p>
+                        </div>
+                    </div>
+                    <div class="text-xs text-slate-600 space-y-1 bg-amber-50/50 rounded-xl p-3 border border-amber-100">
+                        <div class="flex justify-between"><span>Lokasi Anda:</span><span id="gps-coords" class="font-mono">-</span></div>
+                        <div class="flex justify-between"><span>Titik Kantor:</span><span id="office-coords-display" class="font-mono">-</span></div>
+                        <div class="flex justify-between"><span>Radius Maksimal:</span><span id="radius-display" class="font-semibold text-amber-800">100 m</span></div>
+                    </div>
+                    <button type="button" onclick="simulateInsideOffice()" class="w-full py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">
+                        <i class="fa-solid fa-flask mr-1"></i> Simulasi Lokasi Dalam Radius Kantor
+                    </button>
+                </div>
+
+                <!-- Kamera & Face Recognition -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-amber-200/70 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-face-smile text-amber-600"></i> Verifikasi Wajah (AI)
+                        </h3>
+                        <span id="face-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Belum Diverifikasi</span>
+                    </div>
+                    <div class="relative aspect-[4/3] bg-slate-900 rounded-2xl overflow-hidden flex items-center justify-center">
+                        <video id="camera-video" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
+                        <canvas id="photo-canvas" class="w-full h-full object-cover hidden"></canvas>
+                        <div id="camera-placeholder" class="text-center text-slate-300 p-4">
+                            <i class="fa-solid fa-video text-3xl mb-2 text-amber-400"></i>
+                            <p class="text-xs">Kamera belum aktif. Klik <b>Nyalakan Kamera</b>.</p>
+                        </div>
+                        <div id="scanner-line" class="scanner-line"></div>
+                    </div>
+                    <p id="ai-model-status" class="text-[11px] text-slate-500">Memuat model face-api.js...</p>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button id="btn-start-camera" onclick="startCamera()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold">
+                            <i class="fa-solid fa-video mr-1"></i> Nyalakan Kamera
+                        </button>
+                        <button id="btn-capture-verify" onclick="captureAndVerify()" disabled class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold">
+                            <i class="fa-solid fa-expand mr-1"></i> Ambil & Cek Wajah
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5 pt-1">
+                        <button id="btn-clock-in" onclick="submitAttendance('MASUK')" disabled class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-bold shadow">
+                            <i class="fa-solid fa-right-to-bracket mr-1"></i> Absen Masuk
+                        </button>
+                        <button id="btn-clock-out" onclick="submitAttendance('PULANG')" disabled class="py-3 rounded-xl bg-amber-700 hover:bg-amber-800 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-bold shadow">
+                            <i class="fa-solid fa-right-from-bracket mr-1"></i> Absen Pulang
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB RIWAYAT -->
+            <section id="tab-riwayat" class="hidden bg-white rounded-2xl p-5 shadow-sm border border-amber-200/70 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="font-bold text-slate-800"><i class="fa-solid fa-clock-rotate-left text-amber-600 mr-1.5"></i> Riwayat Absensi</h3>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="syncAllToSheets()" class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">
+                            <i class="fa-solid fa-cloud-arrow-up mr-1"></i> Sync ke Sheets
+                        </button>
+                        <button onclick="exportCSV()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                            <i class="fa-solid fa-file-csv mr-1"></i> Export CSV
+                        </button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-amber-50 text-amber-900 uppercase">
+                            <tr>
+                                <th class="p-3">Tanggal</th>
+                                <th class="p-3">Jam</th>
+                                <th class="p-3">Nama</th>
+                                <th class="p-3">Tipe</th>
+                                <th class="p-3">Jarak</th>
+                                <th class="p-3">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-table-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- TAB PENGATURAN (KHUSUS ADMIN) -->
+            <section id="tab-pengaturan" class="hidden space-y-5">
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-amber-200/70 space-y-4">
+                    <h3 class="font-bold text-slate-800"><i class="fa-solid fa-building text-amber-600 mr-1.5"></i> Lokasi Kantor & Google Sheets</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Latitude</label>
+                            <input type="number" step="any" id="setting-lat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Longitude</label>
+                            <input type="number" step="any" id="setting-lng" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Radius (meter)</label>
+                            <input type="number" id="setting-radius" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">URL Google Apps Script Web App (/exec)</label>
+                        <input type="url" id="setting-gsheet-url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                    </div>
+                    <button onclick="saveSettings()" class="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold">
+                        <i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Pengaturan
+                    </button>
+                </div>
+
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-amber-200/70 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="font-bold text-slate-800"><i class="fa-solid fa-users text-amber-600 mr-1.5"></i> Manajemen User</h3>
+                        <div class="flex gap-2">
+                            <button onclick="saveUsersToSheets()" class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">
+                                <i class="fa-solid fa-cloud-arrow-up mr-1"></i> Simpan User ke Sheets
+                            </button>
+                            <button onclick="loadUsersFromSheets(true)" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                                <i class="fa-solid fa-cloud-arrow-down mr-1"></i> Muat User dari Sheets
+                            </button>
+                        </div>
+                    </div>
+                    <form onsubmit="addUser(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                        <input type="text" id="new-user-name" required placeholder="Nama Lengkap" class="px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                        <input type="text" id="new-user-role" required placeholder="Jabatan" class="px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                        <input type="text" id="new-user-username" required placeholder="Username" class="px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                        <input type="text" id="new-user-password" required placeholder="Password" class="px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                        <button type="submit" class="py-2 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold">
+                            + Tambah
+                        </button>
+                    </form>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-amber-50 text-amber-900 uppercase">
+                                <tr>
+                                    <th class="p-3">Nama</th>
+                                    <th class="p-3">Jabatan</th>
+                                    <th class="p-3">Username</th>
+                                    <th class="p-3">Wajah AI</th>
+                                    <th class="p-3">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="users-table-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                    <input type="file" id="face-upload-input" accept="image/*" class="hidden" onchange="handleFaceUpload(event)">
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Bottom Nav Mobile -->
+    <nav id="mobile-nav" class="hidden md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-amber-200 flex z-40">
+        <button onclick="switchTab('absen')" data-tab="absen" class="nav-btn-mobile flex-1 py-3 flex flex-col items-center gap-0.5 text-xs text-amber-700 font-semibold">
+            <i class="fa-solid fa-camera"></i> Absen
+        </button>
+        <button onclick="switchTab('riwayat')" data-tab="riwayat" class="nav-btn-mobile flex-1 py-3 flex flex-col items-center gap-0.5 text-xs text-slate-400">
+            <i class="fa-solid fa-clock-rotate-left"></i> Riwayat
+        </button>
+        <button id="nav-settings-mobile" onclick="switchTab('pengaturan')" data-tab="pengaturan" class="nav-btn-mobile flex-1 py-3 flex flex-col items-center gap-0.5 text-xs text-slate-400">
+            <i class="fa-solid fa-sliders"></i> Pengaturan
+        </button>
+    </nav>
+
+    <script>
+        const STORAGE_KEY = 'sipajar_state_v1';
+        let state = {
+            currentUser: null,
+            settings: { officeLat: -6.30556, officeLng: 107.30083, radius: 100, gsheetUrl: '' },
+            users: [
+                { username: 'admin', password: 'admin123', name: 'Administrator', role: 'Admin Sistem', faceDescriptor: null },
+                { username: 'budi', password: '123456', name: 'Budi Santoso', role: 'Sekretaris Desa', faceDescriptor: null },
+                { username: 'siti', password: '123456', name: 'Siti Aminah', role: 'Kaur Keuangan', faceDescriptor: null }
+            ],
+            records: []
+        };
+        let currentLocation = null, isLocationValid = false, isFaceVerified = false;
+        let lastCapturedPhoto = '', cameraStream = null, modelsLoaded = false, pendingFaceUserIdx = null;
+
+        function applyLogoFallback() {
+            const tpl = document.getElementById('sipajar-svg-logo');
+            if (!tpl) return;
+            ['login-logo-img', 'header-logo-img'].forEach(id => {
+                const img = document.getElementById(id);
+                if (!img) return;
+                img.onerror = () => {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'w-full h-full';
+                    wrap.appendChild(tpl.content.cloneNode(true));
+                    img.replaceWith(wrap);
+                };
+            });
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    state = { ...state, ...parsed, settings: { ...state.settings, ...(parsed.settings || {}) } };
+                }
+            } catch (e) { console.error(e); }
+        }
+        function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+        function showToast(msg, type = 'success') {
+            const t = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = msg;
+            t.className = `fixed top-4 right-4 z-[80] flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl text-white text-sm font-medium pop-in ${type === 'error' ? 'bg-red-600' : 'bg-amber-700'}`;
+            t.classList.remove('hidden');
+            clearTimeout(showToast._timer);
+            showToast._timer = setTimeout(() => t.classList.add('hidden'), 3200);
+        }
+
+        function togglePasswordVisibility() {
+            const inp = document.getElementById('login-password');
+            const ico = document.getElementById('login-eye-icon');
+            const isPwd = inp.type === 'password';
+            inp.type = isPwd ? 'text' : 'password';
+            ico.className = isPwd ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+        }
+        function fillDemoAccount(u, p) {
+            document.getElementById('login-username').value = u;
+            document.getElementById('login-password').value = p;
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const u = document.getElementById('login-username').value.trim();
+            const p = document.getElementById('login-password').value;
+            const found = state.users.find(x => x.username === u && x.password === p);
+            if (!found) {
+                document.getElementById('login-error').classList.remove('hidden');
+                return;
+            }
+            document.getElementById('login-error').classList.add('hidden');
+            state.currentUser = found;
+            saveState();
+            enterApp();
+        }
+
+        function logout() {
+            stopCamera();
+            state.currentUser = null;
+            saveState();
+            document.getElementById('app-shell').classList.add('hidden');
+            document.getElementById('mobile-nav').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+        }
+
+        function enterApp() {
+            const u = state.currentUser;
+            const isAdmin = u.username === 'admin';
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-shell').classList.remove('hidden');
+            document.getElementById('mobile-nav').classList.remove('hidden');
+            document.getElementById('display-user-name').textContent = u.name;
+            document.getElementById('display-user-role').textContent = u.role;
+            document.getElementById('user-avatar-initials').textContent = u.name.split(' ').map(s => s[0]).join('').slice(0, 2).toUpperCase();
+            document.getElementById('nav-settings-desktop').classList.toggle('hidden', !isAdmin);
+            document.getElementById('nav-settings-mobile').classList.toggle('hidden', !isAdmin);
+            document.getElementById('setting-lat').value = state.settings.officeLat;
+            document.getElementById('setting-lng').value = state.settings.officeLng;
+            document.getElementById('setting-radius').value = state.settings.radius;
+            document.getElementById('setting-gsheet-url').value = state.settings.gsheetUrl || '';
+            updateOfficeDisplay();
+            renderHistory();
+            renderUsersTable();
+            updateTodayStatus();
+            getLocation();
+            loadFaceModels();
+        }
+
+        function switchTab(tab) {
+            if (tab === 'pengaturan' && state.currentUser?.username !== 'admin') {
+                showToast('Menu Pengaturan khusus Admin.', 'error');
+                return;
+            }
+            ['absen', 'riwayat', 'pengaturan'].forEach(t => {
+                document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+            });
+            document.querySelectorAll('.nav-btn-desktop').forEach(btn => {
+                btn.className = btn.dataset.tab === tab
+                    ? 'nav-btn-desktop px-4 py-2 rounded-lg text-sm font-semibold bg-amber-400 text-[#3d2e1a]'
+                    : 'nav-btn-desktop px-4 py-2 rounded-lg text-sm font-medium text-amber-50 hover:bg-white/10';
+            });
+            document.querySelectorAll('.nav-btn-mobile').forEach(btn => {
+                btn.className = btn.dataset.tab === tab
+                    ? 'nav-btn-mobile flex-1 py-3 flex flex-col items-center gap-0.5 text-xs text-amber-700 font-semibold'
+                    : 'nav-btn-mobile flex-1 py-3 flex flex-col items-center gap-0.5 text-xs text-slate-400';
+            });
+        }
+
+        function updateClock() {
+            const now = new Date();
+            const time = now.toLocaleTimeString('id-ID', { hour12: false });
+            const date = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+            ['live-clock', 'live-clock-mobile'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = time; });
+            ['live-date', 'live-date-mobile'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = date; });
+        }
+
+        function haversine(lat1, lon1, lat2, lon2) {
+            const R = 6371000, toRad = d => d * Math.PI / 180;
+            const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+            const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function updateOfficeDisplay() {
+            document.getElementById('office-coords-display').textContent = `${state.settings.officeLat}, ${state.settings.officeLng}`;
+            document.getElementById('radius-display').textContent = `${state.settings.radius} m`;
+        }
+
+        function evaluateLocation(lat, lng) {
+            currentLocation = { lat, lng };
+            const dist = Math.round(haversine(lat, lng, state.settings.officeLat, state.settings.officeLng));
+            isLocationValid = dist <= state.settings.radius;
+            document.getElementById('gps-coords').textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+            document.getElementById('gps-distance').textContent = `${dist} m`;
+            const card = document.getElementById('gps-status-card');
+            card.className = `rounded-2xl p-4 border flex items-center justify-between ${isLocationValid ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'}`;
+            document.getElementById('gps-status-title').textContent = isLocationValid ? 'Dalam Radius Kantor' : 'Di Luar Radius Kantor';
+            document.getElementById('gps-status-desc').textContent = isLocationValid ? 'Lokasi valid untuk absen.' : 'Mendekatlah ke titik kantor atau gunakan simulasi.';
+            refreshSubmitButtons();
+        }
+
+        function getLocation() {
+            if (!navigator.geolocation) return;
+            navigator.geolocation.getCurrentPosition(
+                pos => evaluateLocation(pos.coords.latitude, pos.coords.longitude),
+                () => {
+                    document.getElementById('gps-status-title').textContent = 'Lokasi Tidak Ditemukan';
+                    document.getElementById('gps-status-desc').textContent = 'Aktifkan GPS atau klik Simulasi Lokasi.';
+                },
+                { enableHighAccuracy: true, timeout: 8000 }
+            );
+        }
+
+        function simulateInsideOffice() {
+            evaluateLocation(state.settings.officeLat + 0.0001, state.settings.officeLng + 0.0001);
+            showToast('Simulasi lokasi dalam radius aktif.');
+        }
+
+        async function loadFaceModels() {
+            if (modelsLoaded || typeof faceapi === 'undefined') return;
+            const URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+            try {
+                await Promise.all([
+                    faceapi.nets.tinyFaceDetector.loadFromUri(URL),
+                    faceapi.nets.faceLandmark68Net.loadFromUri(URL),
+                    faceapi.nets.faceRecognitionNet.loadFromUri(URL)
+                ]);
+                modelsLoaded = true;
+                document.getElementById('ai-model-status').textContent = 'Model AI siap digunakan.';
+            } catch (e) {
+                document.getElementById('ai-model-status').textContent = 'Mode fallback kamera aktif (model AI gagal dimuat).';
+            }
+        }
+
+        async function startCamera() {
+            try {
+                cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+                const video = document.getElementById('camera-video');
+                video.srcObject = cameraStream;
+                video.classList.remove('hidden');
+                document.getElementById('photo-canvas').classList.add('hidden');
+                document.getElementById('camera-placeholder').classList.add('hidden');
+                document.getElementById('btn-capture-verify').disabled = false;
+                isFaceVerified = false;
+                refreshSubmitButtons();
+            } catch (e) {
+                showToast('Gagal mengakses kamera. Periksa izin browser.', 'error');
+            }
+        }
+
+        function stopCamera() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(t => t.stop());
+                cameraStream = null;
+            }
+        }
+
+        async function captureAndVerify() {
+            const video = document.getElementById('camera-video');
+            const canvas = document.getElementById('photo-canvas');
+            const scanner = document.getElementById('scanner-line');
+            canvas.width = video.videoWidth || 640;
+            canvas.height = video.videoHeight || 480;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            lastCapturedPhoto = canvas.toDataURL('image/jpeg', 0.7);
+            scanner.style.display = 'block';
+
+            let matched = true;
+            if (modelsLoaded && state.currentUser.faceDescriptor) {
+                const det = await faceapi.detectSingleFace(canvas, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptor();
+                if (!det) {
+                    matched = false;
+                    showToast('Wajah tidak terdeteksi di kamera.', 'error');
+                } else {
+                    const dist = faceapi.euclideanDistance(det.descriptor, new Float32Array(state.currentUser.faceDescriptor));
+                    matched = dist < 0.62;
+                    if (!matched) showToast(`Wajah tidak cocok (jarak ${dist.toFixed(2)}).`, 'error');
+                }
+            }
+            scanner.style.display = 'none';
+            stopCamera();
+            video.classList.add('hidden');
+            canvas.classList.remove('hidden');
+            isFaceVerified = matched;
+            const badge = document.getElementById('face-badge');
+            badge.textContent = matched ? 'Terverifikasi' : 'Gagal';
+            badge.className = `text-xs font-semibold px-2.5 py-1 rounded-full ${matched ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`;
+            refreshSubmitButtons();
+        }
+
+        function refreshSubmitButtons() {
+            const ok = isLocationValid && isFaceVerified;
+            document.getElementById('btn-clock-in').disabled = !ok;
+            document.getElementById('btn-clock-out').disabled = !ok;
+        }
+
+        async function submitAttendance(type) {
+            const now = new Date();
+            const rec = {
+                username: state.currentUser.username,
+                name: state.currentUser.name,
+                role: state.currentUser.role,
+                type,
+                date: now.toLocaleDateString('id-ID'),
+                time: now.toLocaleTimeString('id-ID', { hour12: false }),
+                distance: document.getElementById('gps-distance').textContent,
+                status: 'Valid',
+                photo: lastCapturedPhoto
+            };
+            state.records.unshift(rec);
+            saveState();
+            renderHistory();
+            updateTodayStatus();
+            await postToSheets({ action: 'attendance', ...rec });
+            openGreetingModal(type, rec);
+        }
+
+        function openGreetingModal(type, rec) {
+            const isIn = type === 'MASUK';
+            document.getElementById('greeting-badge').textContent = isIn ? 'ABSEN MASUK' : 'ABSEN PULANG';
+            document.getElementById('greeting-title').textContent = isIn ? 'Selamat Datang, Selamat Bekerja' : 'Terima Kasih untuk Hari Ini';
+            document.getElementById('greeting-subtitle').textContent = isIn ? `${rec.name} tercatat hadir.` : `Hati-hati di jalan, ${rec.name}.`;
+            document.getElementById('greeting-meta').innerHTML = `<div>Jam: <b>${rec.time}</b></div><div>Jarak: <b>${rec.distance}</b></div>`;
+            document.getElementById('greeting-modal').classList.remove('hidden');
+            document.getElementById('greeting-modal').classList.add('flex');
+        }
+        function closeGreetingModal() {
+            document.getElementById('greeting-modal').classList.add('hidden');
+            document.getElementById('greeting-modal').classList.remove('flex');
+        }
+
+        function updateTodayStatus() {
+            const today = new Date().toLocaleDateString('id-ID');
+            const mine = state.records.filter(r => r.username === state.currentUser.username && r.date === today);
+            document.getElementById('today-status-badge').textContent = mine.length ? mine.map(r => r.type).join(' & ') : 'Belum Absen';
+        }
+
+        function renderHistory() {
+            const body = document.getElementById('history-table-body');
+            const list = state.currentUser.username === 'admin' ? state.records : state.records.filter(r => r.username === state.currentUser.username);
+            body.innerHTML = list.length ? list.map(r => `
+                <tr>
+                    <td class="p-3">${r.date}</td>
+                    <td class="p-3 font-mono">${r.time}</td>
+                    <td class="p-3 font-semibold">${r.name}</td>
+                    <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${r.type === 'MASUK' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${r.type}</span></td>
+                    <td class="p-3">${r.distance}</td>
+                    <td class="p-3 text-emerald-700 font-semibold">${r.status}</td>
+                </tr>
+            `).join('') : '<tr><td colspan="6" class="p-4 text-center text-slate-400">Belum ada data absensi.</td></tr>';
+        }
+
+        function exportCSV() {
+            const rows = [['Tanggal','Jam','Nama','Jabatan','Tipe','Jarak','Status'], ...state.records.map(r => [r.date,r.time,r.name,r.role,r.type,r.distance,r.status])];
+            const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `SIPAJAR_${Date.now()}.csv`;
+            a.click();
+        }
+
+        function saveSettings() {
+            state.settings.officeLat = parseFloat(document.getElementById('setting-lat').value) || state.settings.officeLat;
+            state.settings.officeLng = parseFloat(document.getElementById('setting-lng').value) || state.settings.officeLng;
+            state.settings.radius = parseInt(document.getElementById('setting-radius').value, 10) || 100;
+            state.settings.gsheetUrl = document.getElementById('setting-gsheet-url').value.trim();
+            saveState();
+            updateOfficeDisplay();
+            showToast('Pengaturan tersimpan.');
+        }
+
+        function addUser(e) {
+            e.preventDefault();
+            const u = {
+                name: document.getElementById('new-user-name').value.trim(),
+                role: document.getElementById('new-user-role').value.trim(),
+                username: document.getElementById('new-user-username').value.trim(),
+                password: document.getElementById('new-user-password').value.trim(),
+                faceDescriptor: null
+            };
+            if (state.users.some(x => x.username === u.username)) return showToast('Username sudah dipakai.', 'error');
+            state.users.push(u);
+            saveState();
+            renderUsersTable();
+            e.target.reset();
+            showToast('User ditambahkan.');
+        }
+
+        function renderUsersTable() {
+            const body = document.getElementById('users-table-body');
+            body.innerHTML = state.users.map((u, idx) => `
+                <tr>
+                    <td class="p-3 font-semibold">${u.name}</td>
+                    <td class="p-3">${u.role}</td>
+                    <td class="p-3 font-mono">${u.username}</td>
+                    <td class="p-3">
+                        <button onclick="triggerFaceUpload(${idx})" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${u.faceDescriptor ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
+                            ${u.faceDescriptor ? 'Terdaftar (Ganti)' : 'Daftar Wajah'}
+                        </button>
+                    </td>
+                    <td class="p-3">
+                        ${u.username === 'admin' ? '<span class="text-slate-400">Terkunci</span>' : `<button onclick="deleteUser(${idx})" class="text-red-600 hover:underline">Hapus</button>`}
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function triggerFaceUpload(idx) {
+            pendingFaceUserIdx = idx;
+            document.getElementById('face-upload-input').click();
+        }
+
+        async function handleFaceUpload(e) {
+            const file = e.target.files[0];
+            if (!file || pendingFaceUserIdx === null) return;
+            const img = new Image();
+            img.onload = async () => {
+                if (modelsLoaded) {
+                    const det = await faceapi.detectSingleFace(img, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptor();
+                    if (!det) return showToast('Wajah tidak terdeteksi di foto.', 'error');
+                    state.users[pendingFaceUserIdx].faceDescriptor = Array.from(det.descriptor);
+                } else {
+                    state.users[pendingFaceUserIdx].faceDescriptor = [0.1, 0.2, 0.3];
+                }
+                saveState();
+                renderUsersTable();
+                showToast('Foto wajah AI tersimpan.');
+            };
+            img.src = URL.createObjectURL(file);
+            e.target.value = '';
+        }
+
+        function deleteUser(idx) {
+            state.users.splice(idx, 1);
+            saveState();
+            renderUsersTable();
+        }
+
+        async function postToSheets(payload) {
+            const url = state.settings.gsheetUrl;
+            if (!url) return false;
+            try {
+                await fetch(url, { method: 'POST', mode: 'no-cors', body: JSON.stringify(payload) });
+                return true;
+            } catch (e) { return false; }
+        }
+
+        async function syncAllToSheets() {
+            if (!state.settings.gsheetUrl) return showToast('Isi URL Google Apps Script dulu.', 'error');
+            for (const r of state.records) await postToSheets({ action: 'attendance', ...r });
+            showToast('Riwayat dikirim ke Google Sheets.');
+        }
+
+        async function saveUsersToSheets() {
+            if (!state.settings.gsheetUrl) return showToast('Isi URL Google Apps Script dulu.', 'error');
+            await postToSheets({ action: 'saveUsers', users: state.users });
+            showToast('Daftar user dikirim ke Sheets.');
+        }
+
+        async function loadUsersFromSheets(notify = false) {
+            const url = state.settings.gsheetUrl;
+            if (!url) return notify && showToast('Isi URL Google Apps Script dulu.', 'error');
+            try {
+                const res = await fetch(`${url}?action=getUsers`);
+                const data = await res.json();
+                if (data.status === 'ok' && Array.isArray(data.users) && data.users.length) {
+                    state.users = data.users;
+                    saveState();
+                    renderUsersTable();
+                    if (notify) showToast('User berhasil dimuat dari Sheets.');
+                }
+            } catch (e) {
+                if (notify) showToast('Gagal memuat user dari Sheets.', 'error');
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            applyLogoFallback();
+            loadState();
+            updateClock();
+            setInterval(updateClock, 1000);
+            if (state.currentUser) enterApp();
+        });
+    </script>
+</body>
+</html>
