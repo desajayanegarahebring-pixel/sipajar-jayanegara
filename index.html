@@ -490,6 +490,36 @@
             document.getElementById('login-password').value = p;
         }
 
+        function fetchUsersJsonp(url, timeoutMs = 6000) {
+            return new Promise((resolve) => {
+                const cbName = 'sipajarUsersCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+                const script = document.createElement('script');
+                let done = false;
+                const cleanup = () => {
+                    if (done) return;
+                    done = true;
+                    clearTimeout(timer);
+                    if (script.parentNode) script.parentNode.removeChild(script);
+                    try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+                };
+                const timer = setTimeout(() => {
+                    cleanup();
+                    resolve(null);
+                }, timeoutMs);
+                window[cbName] = (data) => {
+                    cleanup();
+                    resolve(data);
+                };
+                const sep = url.indexOf('?') === -1 ? '?' : '&';
+                script.src = `${url}${sep}action=getUsers&callback=${cbName}&_t=${Date.now()}`;
+                script.onerror = () => {
+                    cleanup();
+                    resolve(null);
+                };
+                document.body.appendChild(script);
+            });
+        }
+
         async function handleLogin(e) {
             e.preventDefault();
             const u = document.getElementById('login-username').value.trim();
@@ -498,20 +528,34 @@
             const errText = document.getElementById('login-error-text');
             const btn = document.getElementById('btn-login-submit');
 
-            let found = state.users.find(x => String(x.username).trim() === u && String(x.password) === p);
+            const sheetUrl = (state.settings.gsheetUrl || DEFAULT_GSHEET_URL || '').trim();
+            let syncedFromSheets = false;
 
-            if (!found && state.settings.gsheetUrl) {
+            if (sheetUrl) {
                 btn.disabled = true;
                 const oldHtml = btn.innerHTML;
-                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Mengecek akun...';
-                await loadUsersFromSheets(false);
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sinkronisasi akun...';
+                syncedFromSheets = await loadUsersFromSheets(false);
                 btn.disabled = false;
                 btn.innerHTML = oldHtml;
-                found = state.users.find(x => String(x.username).trim() === u && String(x.password) === p);
+            }
+
+            let found = state.users.find(x => String(x.username).trim() === u && String(x.password) === p);
+
+            // Jika belum sinkron dari Sheets dan user tidak ada di lokal, izinkan akun default hanya saat offline/belum ada Sheets
+            if (!found && !syncedFromSheets) {
+                const defaultUsers = [
+                    { username: 'admin', password: 'admin123', name: 'Administrator', role: 'Admin Sistem' },
+                    { username: 'budi', password: '123456', name: 'Budi Santoso', role: 'Sekretaris Desa' },
+                    { username: 'siti', password: '123456', name: 'Siti Aminah', role: 'Kaur Keuangan' }
+                ];
+                found = defaultUsers.find(x => x.username === u && x.password === p);
             }
 
             if (!found) {
-                errText.textContent = 'Username atau password salah.';
+                errText.textContent = sheetUrl
+                    ? 'Username atau password salah (cek juga data di tab Users Google Sheets).'
+                    : 'Username atau password salah.';
                 errBox.classList.remove('hidden');
                 return;
             }
@@ -969,21 +1013,47 @@
         }
 
         async function loadUsersFromSheets(notify = false) {
-            if (!state.settings.gsheetUrl) return;
-            try {
-                const res = await fetch(`${state.settings.gsheetUrl}?action=getUsers`);
-                const data = await res.json();
+            const url = (state.settings.gsheetUrl || DEFAULT_GSHEET_URL || '').trim();
+            if (!url) return false;
+
+            const applyUsers = (data) => {
                 if (data && Array.isArray(data.users) && data.users.length) {
-                    state.users = data.users;
+                    const normalized = data.users
+                        .filter(x => x && x.username)
+                        .map(x => ({
+                            username: String(x.username).trim(),
+                            password: String(x.password ?? ''),
+                            name: String(x.name || x.username),
+                            role: String(x.role || 'Pegawai')
+                        }));
+                    if (!normalized.length) return false;
+                    state.users = normalized;
+                    if (state.currentUser) {
+                        const updatedCurrent = normalized.find(x => x.username === state.currentUser.username);
+                        if (updatedCurrent) state.currentUser = updatedCurrent;
+                    }
                     saveState();
                     renderUsersTable();
-                    if (notify) showToast(`${data.users.length} user berhasil dimuat dari Sheets.`);
-                } else if (notify) {
-                    showToast('Data user di Sheets masih kosong.', 'error');
+                    if (notify) showToast(`${normalized.length} user berhasil dimuat dari Sheets.`);
+                    return true;
                 }
+                return false;
+            };
+
+            try {
+                const sep = url.indexOf('?') === -1 ? '?' : '&';
+                const res = await fetch(`${url}${sep}action=getUsers&_t=${Date.now()}`, { cache: 'no-store' });
+                const data = await res.json();
+                if (applyUsers(data)) return true;
             } catch (err) {
-                if (notify) showToast('Gagal memuat user dari Sheets.', 'error');
+                // Fallback ke JSONP jika fetch terblokir CORS/redirect di browser kantor
             }
+
+            const jsonpData = await fetchUsersJsonp(url);
+            if (applyUsers(jsonpData)) return true;
+
+            if (notify) showToast('Gagal memuat user dari Sheets.', 'error');
+            return false;
         }
 
         window.addEventListener('DOMContentLoaded', () => {
