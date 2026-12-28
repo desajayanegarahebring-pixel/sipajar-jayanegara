@@ -212,41 +212,58 @@
                         <div class="flex justify-between"><span>Titik Kantor:</span><span id="office-coords-display" class="font-mono">-</span></div>
                         <div class="flex justify-between"><span>Radius Maksimal:</span><span id="radius-display" class="font-semibold text-amber-800">100 m</span></div>
                     </div>
-                    <button type="button" onclick="simulateInsideOffice()" class="w-full py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">
+                    <button id="btn-sim-inside" type="button" onclick="simulateInsideOffice()" class="hidden w-full py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">
                         <i class="fa-solid fa-flask mr-1"></i> Simulasi Lokasi Dalam Radius Kantor
                     </button>
+                    <div id="simulation-panel" class="hidden pt-2 border-t border-amber-100 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-semibold text-slate-600">Mode Simulasi Lokasi</span>
+                            <span id="sim-mode-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">GPS Asli</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-[11px]">
+                            <button type="button" onclick="setSimulationMode('gps')" class="py-2 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold border border-slate-200">
+                                <i class="fa-solid fa-satellite-dish mr-1"></i> GPS Asli
+                            </button>
+                            <button type="button" onclick="setSimulationMode('inside')" class="py-2 px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold border border-emerald-200">
+                                <i class="fa-solid fa-building-circle-check mr-1"></i> Dalam Kantor
+                            </button>
+                            <button type="button" onclick="setSimulationMode('outside')" class="py-2 px-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 font-semibold border border-rose-200">
+                                <i class="fa-solid fa-person-walking-arrow-right mr-1"></i> Luar Kantor
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="bg-white rounded-2xl p-5 shadow-sm border border-amber-200/70 space-y-4">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <h3 class="font-bold text-slate-800 flex items-center gap-2">
-                            <i class="fa-solid fa-face-smile text-amber-600"></i> Verifikasi Wajah (AI)
+                            <i class="fa-solid fa-camera text-amber-600"></i> Verifikasi Wajah &amp; Selfie
                         </h3>
-                        <span id="face-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Belum Diverifikasi</span>
+                        <span id="face-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Menunggu</span>
                     </div>
-                    <div class="relative aspect-[4/3] bg-slate-900 rounded-2xl overflow-hidden flex items-center justify-center">
+                    <div class="relative aspect-[4/3] bg-slate-900 rounded-2xl overflow-hidden border border-slate-200 flex items-center justify-center">
                         <video id="camera-video" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
                         <canvas id="photo-canvas" class="w-full h-full object-cover hidden"></canvas>
-                        <div id="camera-placeholder" class="text-center text-slate-300 p-4">
-                            <i class="fa-solid fa-video text-3xl mb-2 text-amber-400"></i>
-                            <p class="text-xs">Kamera belum aktif. Klik <b>Ulangi Kamera</b>.</p>
-                        </div>
                         <div id="scanner-line" class="scanner-line"></div>
+                        <div id="camera-placeholder" class="text-center text-slate-300 px-4">
+                            <i class="fa-solid fa-video text-3xl mb-2 text-amber-400"></i>
+                            <p class="text-xs">Menyalakan kamera otomatis...</p>
+                        </div>
                     </div>
                     <p id="ai-model-status" class="text-[11px] text-slate-500">Memuat model face-api.js...</p>
                     <div class="grid grid-cols-2 gap-2.5">
-                        <button id="btn-start-camera" onclick="startCamera()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold">
-                            <i class="fa-solid fa-rotate mr-1"></i> Ulangi Kamera
+                        <button type="button" id="btn-capture-verify" onclick="captureAndVerify()" disabled class="py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-user-check"></i> Ambil &amp; Verifikasi
                         </button>
-                        <button id="btn-capture-verify" onclick="captureAndVerify()" disabled class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold">
-                            <i class="fa-solid fa-expand mr-1"></i> Ambil & Cek Wajah
+                        <button type="button" onclick="startCamera(false)" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-rotate-left"></i> Ulangi Kamera
                         </button>
                     </div>
                     <div class="grid grid-cols-2 gap-2.5 pt-1">
-                        <button id="btn-clock-in" onclick="submitAttendance('MASUK')" disabled class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-bold shadow">
+                        <button type="button" id="btn-clock-in" onclick="submitAttendance('MASUK')" disabled class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-extrabold shadow">
                             <i class="fa-solid fa-right-to-bracket mr-1"></i> Absen Masuk
                         </button>
-                        <button id="btn-clock-out" onclick="submitAttendance('PULANG')" disabled class="py-3 rounded-xl bg-amber-700 hover:bg-amber-800 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-bold shadow">
+                        <button type="button" id="btn-clock-out" onclick="submitAttendance('PULANG')" disabled class="py-3 rounded-xl bg-amber-700 hover:bg-amber-800 disabled:opacity-40 text-white text-sm font-extrabold shadow">
                             <i class="fa-solid fa-right-from-bracket mr-1"></i> Absen Pulang
                         </button>
                     </div>
@@ -286,7 +303,7 @@
             <!-- TAB PENGATURAN (KHUSUS ADMIN) -->
             <section id="tab-pengaturan" class="hidden space-y-5">
                 <div class="bg-white rounded-2xl p-5 shadow-sm border border-amber-200/70 space-y-4">
-                    <h3 class="font-bold text-slate-800"><i class="fa-solid fa-building text-amber-600 mr-1.5"></i> Lokasi Kantor & Google Sheets</h3>
+                    <h3 class="font-bold text-slate-800"><i class="fa-solid fa-building text-amber-600 mr-1.5"></i> Lokasi Kantor &amp; Google Sheets</h3>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                             <label class="block text-xs font-semibold text-slate-600 mb-1">Latitude</label>
@@ -301,10 +318,39 @@
                             <input type="number" id="setting-radius" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
                         </div>
                     </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-amber-50/60 border border-amber-200/70 rounded-xl p-3">
+                        <p class="text-[11px] text-slate-600">Titik koordinat ini dipakai sebagai patokan jarak GPS saat pegawai melakukan absensi.</p>
+                        <button type="button" onclick="useCurrentGpsAsOffice()" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold border border-amber-300">
+                            <i class="fa-solid fa-crosshairs mr-1"></i> Ambil Lokasi Saya Saat Ini
+                        </button>
+                    </div>
+                    <div class="pt-2 border-t border-amber-100 space-y-3">
+                        <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                            <i class="fa-solid fa-business-time text-amber-600"></i> Pengaturan Jam Kerja
+                        </h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Jam Masuk</label>
+                                <input type="time" id="setting-work-start" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Toleransi Telat (menit)</label>
+                                <input type="number" min="0" id="setting-late-tolerance" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Jam Pulang</label>
+                                <input type="time" id="setting-work-end" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                            </div>
+                        </div>
+                    </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-600 mb-1">URL Google Apps Script Web App (/exec)</label>
                         <input type="url" id="setting-gsheet-url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
                     </div>
+                    <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                        <input type="checkbox" id="setting-allow-simulation" class="rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                        <span>Izinkan pilihan simulasi lokasi untuk user (untuk testing/demo)</span>
+                    </label>
                     <button onclick="saveSettings()" class="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold">
                         <i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Pengaturan
                     </button>
@@ -371,7 +417,16 @@
 
         let state = {
             currentUser: null,
-            settings: { officeLat: -6.30556, officeLng: 107.30083, radius: 100, gsheetUrl: DEFAULT_GSHEET_URL },
+            settings: {
+                officeLat: -6.30556,
+                officeLng: 107.30083,
+                radius: 100,
+                workStart: '08:00',
+                workEnd: '16:00',
+                lateTolerance: 15,
+                gsheetUrl: DEFAULT_GSHEET_URL,
+                allowSimulation: true
+            },
             users: [
                 { username: 'admin', password: 'admin123', name: 'Administrator', role: 'Admin Sistem', faceDescriptor: null },
                 { username: 'budi', password: '123456', name: 'Budi Santoso', role: 'Sekretaris Desa', faceDescriptor: null },
@@ -379,7 +434,7 @@
             ],
             records: []
         };
-        let currentLocation = null, isLocationValid = false, isFaceVerified = false;
+        let currentLocation = null, isLocationValid = false, isFaceVerified = false, locationMode = 'gps';
         let lastCapturedPhoto = '', cameraStream = null, modelsLoaded = false, pendingFaceUserIdx = null;
 
         function renderLogoBoxes() {
@@ -490,8 +545,13 @@
             document.getElementById('setting-lat').value = state.settings.officeLat;
             document.getElementById('setting-lng').value = state.settings.officeLng;
             document.getElementById('setting-radius').value = state.settings.radius;
+            document.getElementById('setting-work-start').value = state.settings.workStart || '08:00';
+            document.getElementById('setting-work-end').value = state.settings.workEnd || '16:00';
+            document.getElementById('setting-late-tolerance').value = state.settings.lateTolerance ?? 15;
             document.getElementById('setting-gsheet-url').value = state.settings.gsheetUrl || '';
+            document.getElementById('setting-allow-simulation').checked = state.settings.allowSimulation !== false;
             updateOfficeDisplay();
+            updateSimulationVisibility();
             renderHistory();
             renderUsersTable();
             updateTodayStatus();
@@ -615,6 +675,21 @@
             document.getElementById('btn-clock-out').disabled = !ok;
         }
 
+        function getAttendanceStatus(type, now) {
+            const currentMinutes = now.getHours() * 60 + now.getMinutes();
+            const toMinutes = (hhmm, fallback) => {
+                const [h, m] = String(hhmm || fallback).split(':').map(Number);
+                return (isNaN(h) ? 0 : h) * 60 + (isNaN(m) ? 0 : m);
+            };
+            if (type === 'MASUK') {
+                const startMin = toMinutes(state.settings.workStart, '08:00');
+                const tol = Number(state.settings.lateTolerance ?? 15);
+                return currentMinutes <= startMin + tol ? 'Tepat Waktu' : 'Terlambat';
+            }
+            const endMin = toMinutes(state.settings.workEnd, '16:00');
+            return currentMinutes < endMin ? 'Pulang Cepat' : 'Tepat Waktu';
+        }
+
         async function submitAttendance(type) {
             const now = new Date();
             const rec = {
@@ -625,7 +700,7 @@
                 date: now.toLocaleDateString('id-ID'),
                 time: now.toLocaleTimeString('id-ID', { hour12: false }),
                 distance: document.getElementById('gps-distance').textContent,
-                status: 'Valid',
+                status: getAttendanceStatus(type, now),
                 photo: lastCapturedPhoto
             };
             state.records.unshift(rec);
@@ -687,114 +762,97 @@
             state.settings.officeLat = parseFloat(document.getElementById('setting-lat').value) || state.settings.officeLat;
             state.settings.officeLng = parseFloat(document.getElementById('setting-lng').value) || state.settings.officeLng;
             state.settings.radius = parseInt(document.getElementById('setting-radius').value, 10) || 100;
+            state.settings.workStart = document.getElementById('setting-work-start').value || '08:00';
+            state.settings.workEnd = document.getElementById('setting-work-end').value || '16:00';
+            state.settings.lateTolerance = parseInt(document.getElementById('setting-late-tolerance').value, 10) || 0;
             state.settings.gsheetUrl = document.getElementById('setting-gsheet-url').value.trim();
+            state.settings.allowSimulation = document.getElementById('setting-allow-simulation').checked;
+            if (!state.settings.allowSimulation && locationMode !== 'gps') {
+                locationMode = 'gps';
+                getLocation();
+            }
             saveState();
             updateOfficeDisplay();
-            showToast('Pengaturan tersimpan.');
+            updateSimulationVisibility();
+            if (currentLocation) {
+                applyLocation(currentLocation.lat, currentLocation.lng);
+            }
+            showToast('Pengaturan lokasi & jam kerja tersimpan.');
         }
 
-        function addUser(e) {
-            e.preventDefault();
-            const u = {
-                name: document.getElementById('new-user-name').value.trim(),
-                role: document.getElementById('new-user-role').value.trim(),
-                username: document.getElementById('new-user-username').value.trim(),
-                password: document.getElementById('new-user-password').value.trim(),
-                faceDescriptor: null
-            };
-            if (state.users.some(x => x.username === u.username)) return showToast('Username sudah dipakai.', 'error');
-            state.users.push(u);
-            saveState();
-            renderUsersTable();
-            e.target.reset();
-            showToast('User ditambahkan.');
+        function useCurrentGpsAsOffice() {
+            if (!navigator.geolocation) {
+                return showToast('Browser tidak mendukung GPS.', 'error');
+            }
+            showToast('Mengambil titik koordinat saat ini...');
+            navigator.geolocation.getCurrentPosition(
+                pos => {
+                    document.getElementById('setting-lat').value = pos.coords.latitude.toFixed(6);
+                    document.getElementById('setting-lng').value = pos.coords.longitude.toFixed(6);
+                    showToast('Koordinat kantor diisi dari GPS Anda. Klik Simpan Pengaturan.');
+                },
+                () => showToast('Gagal mengambil GPS. Pastikan izin lokasi aktif.', 'error'),
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
         }
 
-        function renderUsersTable() {
-            const body = document.getElementById('users-table-body');
-            body.innerHTML = state.users.map((u, idx) => `
-                <tr>
-                    <td class="p-3 font-semibold">${u.name}</td>
-                    <td class="p-3">${u.role}</td>
-                    <td class="p-3 font-mono">${u.username}</td>
-                    <td class="p-3">
-                        <button onclick="triggerFaceUpload(${idx})" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${u.faceDescriptor ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
-                            ${u.faceDescriptor ? 'Terdaftar (Ganti)' : 'Daftar Wajah'}
-                        </button>
-                    </td>
-                    <td class="p-3">
-                        ${u.username === 'admin' ? '<span class="text-slate-400">Terkunci</span>' : `<button onclick="deleteUser(${idx})" class="text-red-600 hover:underline">Hapus</button>`}
-                    </td>
-                </tr>
-            `).join('');
+        function setSimulationMode(mode) {
+            if (state.currentUser?.username !== 'admin') {
+                return showToast('Simulasi lokasi hanya untuk Admin.', 'error');
+            }
+            if (state.settings.allowSimulation === false && mode !== 'gps') {
+                return showToast('Simulasi lokasi dinonaktifkan oleh Admin.', 'error');
+            }
+            locationMode = mode;
+            if (mode === 'gps') {
+                updateSimulationVisibility();
+                getLocation();
+                showToast('Kembali ke GPS Asli.');
+            } else if (mode === 'inside') {
+                simulateInsideOffice();
+            } else if (mode === 'outside') {
+                simulateOutsideOffice();
+            }
         }
 
-        function triggerFaceUpload(idx) {
-            pendingFaceUserIdx = idx;
-            document.getElementById('face-upload-input').click();
+        function simulateInsideOffice(silent = false) {
+            if (state.currentUser?.username !== 'admin') {
+                if (!silent) showToast('Simulasi lokasi hanya untuk Admin.', 'error');
+                return;
+            }
+            if (state.settings.allowSimulation === false) return;
+            locationMode = 'inside';
+            applyLocation(state.settings.officeLat, state.settings.officeLng);
+            if (!silent) showToast('Simulasi lokasi dalam kantor aktif.');
         }
 
-        async function handleFaceUpload(e) {
-            const file = e.target.files[0];
-            if (!file || pendingFaceUserIdx === null) return;
-            const img = new Image();
-            img.onload = async () => {
-                if (modelsLoaded) {
-                    const det = await faceapi.detectSingleFace(img, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptor();
-                    if (!det) return showToast('Wajah tidak terdeteksi di foto.', 'error');
-                    state.users[pendingFaceUserIdx].faceDescriptor = Array.from(det.descriptor);
-                } else {
-                    state.users[pendingFaceUserIdx].faceDescriptor = [0.1, 0.2, 0.3];
-                }
-                saveState();
-                renderUsersTable();
-                showToast('Foto wajah AI tersimpan.');
-            };
-            img.src = URL.createObjectURL(file);
-            e.target.value = '';
+        function simulateOutsideOffice(silent = false) {
+            if (state.currentUser?.username !== 'admin') {
+                if (!silent) showToast('Simulasi lokasi hanya untuk Admin.', 'error');
+                return;
+            }
+            if (state.settings.allowSimulation === false) return;
+            locationMode = 'outside';
+            const offsetMeters = Math.max(Number(state.settings.radius || 100) + 250, 350);
+            const latOffset = offsetMeters / 111320;
+            applyLocation(state.settings.officeLat + latOffset, state.settings.officeLng);
+            if (!silent) showToast('Simulasi lokasi luar kantor aktif.');
         }
 
-        function deleteUser(idx) {
-            state.users.splice(idx, 1);
-            saveState();
-            renderUsersTable();
-        }
-
-        async function postToSheets(payload) {
-            const url = state.settings.gsheetUrl;
-            if (!url) return false;
-            try {
-                await fetch(url, { method: 'POST', mode: 'no-cors', body: JSON.stringify(payload) });
-                return true;
-            } catch (e) { return false; }
-        }
-
-        async function syncAllToSheets() {
-            if (!state.settings.gsheetUrl) return showToast('Isi URL Google Apps Script dulu.', 'error');
-            for (const r of state.records) await postToSheets({ action: 'attendance', ...r });
-            showToast('Riwayat dikirim ke Google Sheets.');
-        }
-
-        async function saveUsersToSheets() {
-            if (!state.settings.gsheetUrl) return showToast('Isi URL Google Apps Script dulu.', 'error');
-            await postToSheets({ action: 'saveUsers', users: state.users });
-            showToast('Daftar user dikirim ke Sheets.');
-        }
-
-        async function loadUsersFromSheets(notify = false) {
-            const url = state.settings.gsheetUrl;
-            if (!url) return notify && showToast('Isi URL Google Apps Script dulu.', 'error');
-            try {
-                const res = await fetch(`${url}?action=getUsers`);
-                const data = await res.json();
-                if (data.status === 'ok' && Array.isArray(data.users) && data.users.length) {
-                    state.users = data.users;
-                    saveState();
-                    renderUsersTable();
-                    if (notify) showToast('User berhasil dimuat dari Sheets.');
-                }
-            } catch (e) {
-                if (notify) showToast('Gagal memuat user dari Sheets.', 'error');
+        function updateSimulationVisibility() {
+            const isAdmin = state.currentUser?.username === 'admin';
+            const allowed = isAdmin && state.settings.allowSimulation !== false;
+            const btnInside = document.getElementById('btn-sim-inside');
+            if (btnInside) btnInside.classList.toggle('hidden', !allowed);
+            const panel = document.getElementById('simulation-panel');
+            if (panel) panel.classList.toggle('hidden', !allowed);
+            if (!isAdmin && locationMode !== 'gps') {
+                locationMode = 'gps';
+            }
+            const badge = document.getElementById('sim-mode-badge');
+            if (badge) {
+                const labels = { gps: 'GPS Asli', inside: 'Simulasi: Dalam Kantor', outside: 'Simulasi: Luar Kantor' };
+                badge.textContent = labels[locationMode] || 'GPS Asli';
             }
         }
 
@@ -822,15 +880,19 @@
             currentLocation = { lat, lng };
             const dist = Math.round(calcDistance(lat, lng, state.settings.officeLat, state.settings.officeLng));
             isLocationValid = dist <= state.settings.radius;
+            const modeSuffix = locationMode === 'gps' ? '' : ' (Simulasi)';
             document.getElementById('gps-coords').textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
             document.getElementById('gps-distance').textContent = `${dist} m`;
-            document.getElementById('gps-status-title').textContent = isLocationValid ? 'Dalam Radius Kantor' : 'Di Luar Radius Kantor';
+            document.getElementById('gps-status-title').textContent = (isLocationValid ? 'Dalam Radius Kantor' : 'Di Luar Radius Kantor') + modeSuffix;
             document.getElementById('gps-status-desc').textContent = isLocationValid ? 'Lokasi valid untuk absensi.' : `Maksimal ${state.settings.radius} m dari kantor.`;
             document.getElementById('gps-status-card').className = `rounded-2xl p-4 border flex items-center justify-between ${isLocationValid ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'}`;
+            updateSimulationVisibility();
             refreshSubmitButtons();
         }
 
         function getLocation() {
+            if (locationMode === 'inside') return simulateInsideOffice(true);
+            if (locationMode === 'outside') return simulateOutsideOffice(true);
             if (!navigator.geolocation) return;
             navigator.geolocation.getCurrentPosition(
                 pos => applyLocation(pos.coords.latitude, pos.coords.longitude),
@@ -843,9 +905,112 @@
             );
         }
 
-        function simulateInsideOffice() {
-            applyLocation(state.settings.officeLat, state.settings.officeLng);
-            showToast('Simulasi lokasi kantor aktif.');
+        function renderUsersTable() {
+            const body = document.getElementById('users-table-body');
+            if (!body) return;
+            body.innerHTML = state.users.map((u, idx) => `
+                <tr>
+                    <td class="p-3 font-semibold">${u.name}</td>
+                    <td class="p-3">${u.role}</td>
+                    <td class="p-3 font-mono">${u.username}</td>
+                    <td class="p-3">${u.faceDescriptor ? '<span class="text-emerald-700 font-semibold">Terdaftar</span>' : '<span class="text-slate-400">Belum</span>'}</td>
+                    <td class="p-3 flex gap-1.5">
+                        <button type="button" onclick="triggerFaceUpload(${idx})" class="px-2 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-semibold">Wajah</button>
+                        ${u.username !== 'admin' ? `<button type="button" onclick="deleteUser(${idx})" class="px-2 py-1 rounded bg-red-100 hover:bg-red-200 text-red-700 text-[11px] font-semibold">Hapus</button>` : ''}
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function addUser(e) {
+            e.preventDefault();
+            const name = document.getElementById('new-user-name').value.trim();
+            const role = document.getElementById('new-user-role').value.trim();
+            const username = document.getElementById('new-user-username').value.trim();
+            const password = document.getElementById('new-user-password').value;
+            if (state.users.some(u => u.username === username)) {
+                return showToast('Username sudah dipakai.', 'error');
+            }
+            state.users.push({ username, password, name, role, faceDescriptor: null });
+            saveState();
+            renderUsersTable();
+            e.target.reset();
+            showToast('User berhasil ditambahkan.');
+        }
+
+        function deleteUser(idx) {
+            state.users.splice(idx, 1);
+            saveState();
+            renderUsersTable();
+            showToast('User dihapus.');
+        }
+
+        function triggerFaceUpload(idx) {
+            pendingFaceUserIdx = idx;
+            document.getElementById('face-upload-input').click();
+        }
+
+        async function handleFaceUpload(e) {
+            const file = e.target.files?.[0];
+            if (!file || pendingFaceUserIdx === null) return;
+            if (!modelsLoaded) return showToast('Model face-api.js belum siap.', 'error');
+            const img = await faceapi.bufferToImage(file);
+            const det = await faceapi.detectSingleFace(img, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptor();
+            if (!det) return showToast('Wajah tidak terdeteksi pada foto.', 'error');
+            state.users[pendingFaceUserIdx].faceDescriptor = Array.from(det.descriptor);
+            saveState();
+            renderUsersTable();
+            showToast('Wajah AI berhasil didaftarkan.');
+            e.target.value = '';
+        }
+
+        async function postToSheets(payload) {
+            const url = state.settings.gsheetUrl;
+            if (!url) return false;
+            try {
+                await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                return true;
+            } catch (err) {
+                console.error(err);
+                return false;
+            }
+        }
+
+        async function syncAllToSheets() {
+            if (!state.settings.gsheetUrl) return showToast('Isi URL Google Apps Script dulu di Pengaturan.', 'error');
+            for (const rec of state.records) {
+                await postToSheets({ action: 'attendance', ...rec });
+            }
+            showToast('Sinkronisasi riwayat selesai.');
+        }
+
+        async function saveUsersToSheets() {
+            if (!state.settings.gsheetUrl) return showToast('Isi URL Google Apps Script dulu.', 'error');
+            const ok = await postToSheets({ action: 'saveUsers', users: state.users });
+            showToast(ok ? 'Data user dikirim ke Google Sheets.' : 'Gagal mengirim data user.', ok ? 'success' : 'error');
+        }
+
+        async function loadUsersFromSheets(notify = false) {
+            if (!state.settings.gsheetUrl) return;
+            try {
+                const res = await fetch(`${state.settings.gsheetUrl}?action=getUsers`);
+                const data = await res.json();
+                if (data && Array.isArray(data.users) && data.users.length) {
+                    state.users = data.users;
+                    saveState();
+                    renderUsersTable();
+                    if (notify) showToast(`${data.users.length} user berhasil dimuat dari Sheets.`);
+                } else if (notify) {
+                    showToast('Data user di Sheets masih kosong.', 'error');
+                }
+            } catch (err) {
+                if (notify) showToast('Gagal memuat user dari Sheets.', 'error');
+            }
         }
 
         async function loadFaceModels() {
