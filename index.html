@@ -12,7 +12,6 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
     <script>
         if (typeof tailwind !== 'undefined') {
             tailwind.config = {
@@ -239,7 +238,7 @@
                 <div class="bg-white rounded-2xl p-5 shadow-sm border border-amber-200/70 space-y-4">
                     <div class="flex items-center justify-between gap-2">
                         <h3 class="font-bold text-slate-800 flex items-center gap-2">
-                            <i class="fa-solid fa-camera text-amber-600"></i> Verifikasi Wajah &amp; Selfie
+                            <i class="fa-solid fa-camera text-amber-600"></i> Foto Selfie Absensi
                         </h3>
                         <span id="face-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Menunggu</span>
                     </div>
@@ -252,10 +251,10 @@
                             <p class="text-xs">Menyalakan kamera otomatis...</p>
                         </div>
                     </div>
-                    <p id="ai-model-status" class="text-[11px] text-slate-500">Memuat model face-api.js...</p>
+                    <p id="ai-model-status" class="text-[11px] text-slate-500">Mode foto selfie cepat aktif (tanpa face recognition).</p>
                     <div class="grid grid-cols-2 gap-2.5">
                         <button type="button" id="btn-capture-verify" onclick="captureAndVerify()" disabled class="py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white text-xs font-bold flex items-center justify-center gap-1.5">
-                            <i class="fa-solid fa-user-check"></i> Ambil &amp; Verifikasi
+                            <i class="fa-solid fa-camera"></i> Ambil Foto Selfie
                         </button>
                         <button type="button" onclick="startCamera(false)" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5">
                             <i class="fa-solid fa-rotate-left"></i> Ulangi Kamera
@@ -386,14 +385,12 @@
                                     <th class="p-3">Nama</th>
                                     <th class="p-3">Jabatan</th>
                                     <th class="p-3">Username</th>
-                                    <th class="p-3">Wajah AI</th>
                                     <th class="p-3">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody id="users-table-body" class="divide-y divide-slate-100"></tbody>
                         </table>
                     </div>
-                    <input type="file" id="face-upload-input" accept="image/*" class="hidden" onchange="handleFaceUpload(event)">
                 </div>
             </section>
         </main>
@@ -430,14 +427,14 @@
                 allowSimulation: true
             },
             users: [
-                { username: 'admin', password: 'admin123', name: 'Administrator', role: 'Admin Sistem', faceDescriptor: null },
-                { username: 'budi', password: '123456', name: 'Budi Santoso', role: 'Sekretaris Desa', faceDescriptor: null },
-                { username: 'siti', password: '123456', name: 'Siti Aminah', role: 'Kaur Keuangan', faceDescriptor: null }
+                { username: 'admin', password: 'admin123', name: 'Administrator', role: 'Admin Sistem' },
+                { username: 'budi', password: '123456', name: 'Budi Santoso', role: 'Sekretaris Desa' },
+                { username: 'siti', password: '123456', name: 'Siti Aminah', role: 'Kaur Keuangan' }
             ],
             records: []
         };
         let currentLocation = null, isLocationValid = false, isFaceVerified = false, locationMode = 'gps';
-        let lastCapturedPhoto = '', cameraStream = null, modelsLoaded = false, pendingFaceUserIdx = null;
+        let lastCapturedPhoto = '', cameraStream = null;
 
         function renderLogoBoxes() {
             const tpl = document.getElementById('sipajar-svg-logo');
@@ -558,7 +555,6 @@
             renderUsersTable();
             updateTodayStatus();
             getLocation();
-            loadFaceModels();
             startCamera(true);
         }
 
@@ -640,66 +636,29 @@
         async function captureAndVerify() {
             const video = document.getElementById('camera-video');
             const canvas = document.getElementById('photo-canvas');
-            const scanner = document.getElementById('scanner-line');
             const btnVerify = document.getElementById('btn-capture-verify');
             const badge = document.getElementById('face-badge');
             if (btnVerify) btnVerify.disabled = true;
-            if (badge) {
-                badge.textContent = 'Memproses...';
-                badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
-            }
 
             const srcW = video.videoWidth || 640;
             const srcH = video.videoHeight || 480;
-            const maxPhotoW = 360;
+            const maxPhotoW = 480;
             const photoScale = srcW > maxPhotoW ? maxPhotoW / srcW : 1;
             canvas.width = Math.round(srcW * photoScale);
             canvas.height = Math.round(srcH * photoScale);
             const ctx = canvas.getContext('2d');
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-            // Tampilkan foto & hentikan kamera lebih dulu agar UI terasa instan
-            if (scanner) scanner.style.display = 'block';
             stopCamera();
             video.classList.add('hidden');
             canvas.classList.remove('hidden');
+            lastCapturedPhoto = canvas.toDataURL('image/jpeg', 0.55);
 
-            // Kompresi foto dijalankan ringan setelah frame tampil
-            lastCapturedPhoto = canvas.toDataURL('image/jpeg', 0.48);
-
-            let matched = true;
-            if (modelsLoaded && state.currentUser?.faceDescriptor) {
-                const aiCanvas = document.createElement('canvas');
-                const aiMaxW = 192;
-                const aiScale = canvas.width > aiMaxW ? aiMaxW / canvas.width : 1;
-                aiCanvas.width = Math.round(canvas.width * aiScale);
-                aiCanvas.height = Math.round(canvas.height * aiScale);
-                aiCanvas.getContext('2d').drawImage(canvas, 0, 0, aiCanvas.width, aiCanvas.height);
-
-                const aiPromise = faceapi
-                    .detectSingleFace(aiCanvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.4 }))
-                    .withFaceLandmarks()
-                    .withFaceDescriptor()
-                    .catch(() => null);
-                const timeoutPromise = new Promise(resolve => setTimeout(() => resolve('TIMEOUT'), 2500));
-
-                const det = await Promise.race([aiPromise, timeoutPromise]);
-                if (det === 'TIMEOUT' || !det) {
-                    matched = true;
-                    showToast('Verifikasi cepat aktif, foto selfie disimpan.');
-                } else {
-                    const dist = faceapi.euclideanDistance(det.descriptor, new Float32Array(state.currentUser.faceDescriptor));
-                    matched = dist < 0.65;
-                    if (!matched) showToast(`Wajah tidak cocok (jarak ${dist.toFixed(2)}).`, 'error');
-                }
-            }
-
-            if (scanner) scanner.style.display = 'none';
             if (btnVerify) btnVerify.disabled = false;
-            isFaceVerified = matched;
+            isFaceVerified = true;
             if (badge) {
-                badge.textContent = matched ? 'Terverifikasi' : 'Gagal';
-                badge.className = `text-xs font-semibold px-2.5 py-1 rounded-full ${matched ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`;
+                badge.textContent = 'Foto Siap';
+                badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700';
             }
             refreshSubmitButtons();
         }
@@ -948,10 +907,8 @@
                     <td class="p-3 font-semibold">${u.name}</td>
                     <td class="p-3">${u.role}</td>
                     <td class="p-3 font-mono">${u.username}</td>
-                    <td class="p-3">${u.faceDescriptor ? '<span class="text-emerald-700 font-semibold">Terdaftar</span>' : '<span class="text-slate-400">Belum</span>'}</td>
                     <td class="p-3 flex gap-1.5">
-                        <button type="button" onclick="triggerFaceUpload(${idx})" class="px-2 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-semibold">Wajah</button>
-                        ${u.username !== 'admin' ? `<button type="button" onclick="deleteUser(${idx})" class="px-2 py-1 rounded bg-red-100 hover:bg-red-200 text-red-700 text-[11px] font-semibold">Hapus</button>` : ''}
+                        ${u.username !== 'admin' ? `<button type="button" onclick="deleteUser(${idx})" class="px-2 py-1 rounded bg-red-100 hover:bg-red-200 text-red-700 text-[11px] font-semibold">Hapus</button>` : '<span class="text-slate-400 text-[11px]">-</span>'}
                     </td>
                 </tr>
             `).join('');
@@ -966,7 +923,7 @@
             if (state.users.some(u => u.username === username)) {
                 return showToast('Username sudah dipakai.', 'error');
             }
-            state.users.push({ username, password, name, role, faceDescriptor: null });
+            state.users.push({ username, password, name, role });
             saveState();
             renderUsersTable();
             e.target.reset();
@@ -978,25 +935,6 @@
             saveState();
             renderUsersTable();
             showToast('User dihapus.');
-        }
-
-        function triggerFaceUpload(idx) {
-            pendingFaceUserIdx = idx;
-            document.getElementById('face-upload-input').click();
-        }
-
-        async function handleFaceUpload(e) {
-            const file = e.target.files?.[0];
-            if (!file || pendingFaceUserIdx === null) return;
-            if (!modelsLoaded) return showToast('Model face-api.js belum siap.', 'error');
-            const img = await faceapi.bufferToImage(file);
-            const det = await faceapi.detectSingleFace(img, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptor();
-            if (!det) return showToast('Wajah tidak terdeteksi pada foto.', 'error');
-            state.users[pendingFaceUserIdx].faceDescriptor = Array.from(det.descriptor);
-            saveState();
-            renderUsersTable();
-            showToast('Wajah AI berhasil didaftarkan.');
-            e.target.value = '';
         }
 
         async function postToSheets(payload) {
@@ -1045,22 +983,6 @@
                 }
             } catch (err) {
                 if (notify) showToast('Gagal memuat user dari Sheets.', 'error');
-            }
-        }
-
-        async function loadFaceModels() {
-            const st = document.getElementById('ai-model-status');
-            try {
-                const url = 'https://justadudewhohacks.github.io/face-api.js/models';
-                await Promise.all([
-                    faceapi.nets.tinyFaceDetector.loadFromUri(url),
-                    faceapi.nets.faceLandmark68Net.loadFromUri(url),
-                    faceapi.nets.faceRecognitionNet.loadFromUri(url)
-                ]);
-                modelsLoaded = true;
-                st.textContent = 'Model face-api.js siap.';
-            } catch (e) {
-                st.textContent = 'Mode foto aktif (model AI offline).';
             }
         }
 
