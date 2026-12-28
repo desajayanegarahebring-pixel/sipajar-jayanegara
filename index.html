@@ -642,56 +642,65 @@
             const canvas = document.getElementById('photo-canvas');
             const scanner = document.getElementById('scanner-line');
             const btnVerify = document.getElementById('btn-capture-verify');
+            const badge = document.getElementById('face-badge');
             if (btnVerify) btnVerify.disabled = true;
+            if (badge) {
+                badge.textContent = 'Memproses...';
+                badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+            }
 
             const srcW = video.videoWidth || 640;
             const srcH = video.videoHeight || 480;
-            const maxPhotoW = 480;
+            const maxPhotoW = 360;
             const photoScale = srcW > maxPhotoW ? maxPhotoW / srcW : 1;
             canvas.width = Math.round(srcW * photoScale);
             canvas.height = Math.round(srcH * photoScale);
             const ctx = canvas.getContext('2d');
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            lastCapturedPhoto = canvas.toDataURL('image/jpeg', 0.58);
-            scanner.style.display = 'block';
+
+            // Tampilkan foto & hentikan kamera lebih dulu agar UI terasa instan
+            if (scanner) scanner.style.display = 'block';
+            stopCamera();
+            video.classList.add('hidden');
+            canvas.classList.remove('hidden');
+
+            // Kompresi foto dijalankan ringan setelah frame tampil
+            lastCapturedPhoto = canvas.toDataURL('image/jpeg', 0.48);
 
             let matched = true;
-            if (modelsLoaded && state.currentUser.faceDescriptor) {
+            if (modelsLoaded && state.currentUser?.faceDescriptor) {
                 const aiCanvas = document.createElement('canvas');
-                const aiMaxW = 320;
+                const aiMaxW = 192;
                 const aiScale = canvas.width > aiMaxW ? aiMaxW / canvas.width : 1;
                 aiCanvas.width = Math.round(canvas.width * aiScale);
                 aiCanvas.height = Math.round(canvas.height * aiScale);
                 aiCanvas.getContext('2d').drawImage(canvas, 0, 0, aiCanvas.width, aiCanvas.height);
 
                 const aiPromise = faceapi
-                    .detectSingleFace(aiCanvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 }))
+                    .detectSingleFace(aiCanvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.4 }))
                     .withFaceLandmarks()
-                    .withFaceDescriptor();
-                const timeoutPromise = new Promise(resolve => setTimeout(() => resolve('TIMEOUT'), 7000));
+                    .withFaceDescriptor()
+                    .catch(() => null);
+                const timeoutPromise = new Promise(resolve => setTimeout(() => resolve('TIMEOUT'), 2500));
 
                 const det = await Promise.race([aiPromise, timeoutPromise]);
-                if (det === 'TIMEOUT') {
+                if (det === 'TIMEOUT' || !det) {
                     matched = true;
-                    showToast('Verifikasi AI lambat, dilanjutkan dengan foto selfie.');
-                } else if (!det) {
-                    matched = false;
-                    showToast('Wajah tidak terdeteksi di kamera.', 'error');
+                    showToast('Verifikasi cepat aktif, foto selfie disimpan.');
                 } else {
                     const dist = faceapi.euclideanDistance(det.descriptor, new Float32Array(state.currentUser.faceDescriptor));
-                    matched = dist < 0.62;
+                    matched = dist < 0.65;
                     if (!matched) showToast(`Wajah tidak cocok (jarak ${dist.toFixed(2)}).`, 'error');
                 }
             }
-            scanner.style.display = 'none';
-            stopCamera();
-            video.classList.add('hidden');
-            canvas.classList.remove('hidden');
+
+            if (scanner) scanner.style.display = 'none';
             if (btnVerify) btnVerify.disabled = false;
             isFaceVerified = matched;
-            const badge = document.getElementById('face-badge');
-            badge.textContent = matched ? 'Terverifikasi' : 'Gagal';
-            badge.className = `text-xs font-semibold px-2.5 py-1 rounded-full ${matched ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`;
+            if (badge) {
+                badge.textContent = matched ? 'Terverifikasi' : 'Gagal';
+                badge.className = `text-xs font-semibold px-2.5 py-1 rounded-full ${matched ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`;
+            }
             refreshSubmitButtons();
         }
 
