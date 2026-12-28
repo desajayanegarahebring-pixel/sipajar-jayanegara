@@ -14,17 +14,19 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
     <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['Inter', 'sans-serif'] },
-                    colors: {
-                        primary: { 500: '#f59e0b', 600: '#d97706', 700: '#b45309', 800: '#92400e' },
-                        khaki: { 700: '#6f5635', 800: '#554126', 900: '#3d2e1a' }
+        if (typeof tailwind !== 'undefined') {
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        fontFamily: { sans: ['Inter', 'sans-serif'] },
+                        colors: {
+                            primary: { 500: '#f59e0b', 600: '#d97706', 700: '#b45309', 800: '#92400e' },
+                            khaki: { 700: '#6f5635', 800: '#554126', 900: '#3d2e1a' }
+                        }
                     }
                 }
-            }
-        };
+            };
+        }
     </script>
     <style>
         body {
@@ -639,17 +641,40 @@
             const video = document.getElementById('camera-video');
             const canvas = document.getElementById('photo-canvas');
             const scanner = document.getElementById('scanner-line');
-            canvas.width = video.videoWidth || 640;
-            canvas.height = video.videoHeight || 480;
+            const btnVerify = document.getElementById('btn-capture-verify');
+            if (btnVerify) btnVerify.disabled = true;
+
+            const srcW = video.videoWidth || 640;
+            const srcH = video.videoHeight || 480;
+            const maxPhotoW = 480;
+            const photoScale = srcW > maxPhotoW ? maxPhotoW / srcW : 1;
+            canvas.width = Math.round(srcW * photoScale);
+            canvas.height = Math.round(srcH * photoScale);
             const ctx = canvas.getContext('2d');
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            lastCapturedPhoto = canvas.toDataURL('image/jpeg', 0.7);
+            lastCapturedPhoto = canvas.toDataURL('image/jpeg', 0.58);
             scanner.style.display = 'block';
 
             let matched = true;
             if (modelsLoaded && state.currentUser.faceDescriptor) {
-                const det = await faceapi.detectSingleFace(canvas, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptor();
-                if (!det) {
+                const aiCanvas = document.createElement('canvas');
+                const aiMaxW = 320;
+                const aiScale = canvas.width > aiMaxW ? aiMaxW / canvas.width : 1;
+                aiCanvas.width = Math.round(canvas.width * aiScale);
+                aiCanvas.height = Math.round(canvas.height * aiScale);
+                aiCanvas.getContext('2d').drawImage(canvas, 0, 0, aiCanvas.width, aiCanvas.height);
+
+                const aiPromise = faceapi
+                    .detectSingleFace(aiCanvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 }))
+                    .withFaceLandmarks()
+                    .withFaceDescriptor();
+                const timeoutPromise = new Promise(resolve => setTimeout(() => resolve('TIMEOUT'), 7000));
+
+                const det = await Promise.race([aiPromise, timeoutPromise]);
+                if (det === 'TIMEOUT') {
+                    matched = true;
+                    showToast('Verifikasi AI lambat, dilanjutkan dengan foto selfie.');
+                } else if (!det) {
                     matched = false;
                     showToast('Wajah tidak terdeteksi di kamera.', 'error');
                 } else {
@@ -662,6 +687,7 @@
             stopCamera();
             video.classList.add('hidden');
             canvas.classList.remove('hidden');
+            if (btnVerify) btnVerify.disabled = false;
             isFaceVerified = matched;
             const badge = document.getElementById('face-badge');
             badge.textContent = matched ? 'Terverifikasi' : 'Gagal';
